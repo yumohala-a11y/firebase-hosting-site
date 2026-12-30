@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>موقع Firebase Firestore - تكليف الاستضافة السحابية</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: #1a1625;
+      color: #f8fafc;
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      background: #241f31;
+      border: 1px solid #f59e0b;
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-block;
+      background: #d97706;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 { font-size: 24px; margin-bottom: 8px; }
+    .subtitle { font-size: 14px; color: #cbd5e1; margin-bottom: 20px; line-height: 1.7; }
+    .status {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      margin-bottom: 18px;
+      border: 1px solid #475569;
+      background: #1e1b2e;
+    }
+    .status.ok { border-color: #22c55e; color: #86efac; }
+    .status.warn { border-color: #f59e0b; color: #fcd34d; }
+    .status.err { border-color: #ef4444; color: #fca5a5; }
+    form {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 24px;
+      background: #191524;
+      padding: 18px;
+      border-radius: 12px;
+      border: 1px solid #3b3352;
+    }
+    label { font-size: 13px; color: #e2e8f0; display: block; margin-bottom: 4px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #4c4268;
+      background: #0f0d16;
+      color: #fff;
+      font-size: 14px;
+    }
+    button {
+      background: #f59e0b;
+      color: #111827;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #fbbf24; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .records-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .records-header h2 { font-size: 18px; }
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+      font-size: 13px;
+      padding: 6px 12px;
+    }
+    .btn-secondary:hover { background: #475569; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      background: #191524;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #312a45;
+      text-align: right;
+    }
+    th { background: #2d2640; color: #fcd34d; }
+    tr:last-child td { border-bottom: none; }
+    .empty { text-align: center; color: #94a3b8; padding: 18px; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <span class="badge">الموقع الثالث • Firebase + Firestore</span>
+    <h1>سجل بيانات Firebase Firestore</h1>
+    <p class="subtitle">
+      هذا الموقع متصل بقاعدة بيانات <strong>Cloud Firestore</strong>.
+      أدخل قيمة اختبار مميزة ثم حدّث الصفحة (Refresh) للتأكد من بقاء السجل محفوظاً.
+    </p>
+
+    <div id="status" class="status">جاري التحقق من الاتصال بقاعدة بيانات Firebase...</div>
+
+    <form id="record-form">
+      <div>
+        <label for="name-input">الاسم أو القيمة المميزة</label>
+        <input id="name-input" type="text" required placeholder="مثال: اسمك الكامل" value="يوسف محمد صعتره" />
+      </div>
+      <div>
+        <label for="code-input">كود الاختبار المميز</label>
+        <input id="code-input" type="text" required placeholder="مثال: FB-2026-001" value="202410100763" />
+      </div>
+      <button id="submit-btn" type="submit">حفظ في قاعدة بيانات Firebase</button>
+    </form>
+
+    <div class="records-header">
+      <h2>السجلات المحفوظة في Firestore</h2>
+      <button id="refresh-btn" class="btn-secondary" type="button">تحديث القائمة</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>الاسم</th>
+          <th>الكود المميز</th>
+          <th>وقت الإضافة</th>
+        </tr>
+      </thead>
+      <tbody id="records-body">
+        <tr><td colspan="3" class="empty">لا توجد سجلات بعد...</td></tr>
+      </tbody>
+    </table>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      getDocs,
+      query,
+      orderBy,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // استبدل هذه القيم بإعدادات مشروعك من Firebase Console -> Project Settings
+    const firebaseConfig = {
+      apiKey: "AIzaSyA1eos4KhWnQM7yuNfIADz00oL6NNAmvUI",
+      authDomain: "cloud-hosting-youssef.firebaseapp.com",
+      projectId: "cloud-hosting-youssef",
+      storageBucket: "cloud-hosting-youssef.firebasestorage.app",
+      messagingSenderId: "950699468215",
+      appId: "1:950699468215:web:a623dab3ebe1c0ca513432",
+      measurementId: "G-ZJJ4004QV4"
+    };
+
+    const statusEl = document.getElementById("status");
+    const form = document.getElementById("record-form");
+    const submitBtn = document.getElementById("submit-btn");
+    const refreshBtn = document.getElementById("refresh-btn");
+    const recordsBody = document.getElementById("records-body");
+    const nameInput = document.getElementById("name-input");
+    const codeInput = document.getElementById("code-input");
+
+    function setStatus(message, type = "") {
+      statusEl.textContent = message;
+      statusEl.className = "status" + (type ? " " + type : "");
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text ?? "";
+      return div.innerHTML;
+    }
+
+    const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("YOUR_");
+
+    if (!isConfigured) {
+      setStatus("تنبيه: لم يتم إدخال إعدادات firebaseConfig بعد. أضف بيانات مشروعك من Firebase Console لتفعيل الحفظ الفعلي.", "warn");
+      submitBtn.disabled = true;
+      refreshBtn.disabled = true;
+    } else {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      const colRef = collection(db, "records");
+
+      async function loadRecords() {
+        recordsBody.innerHTML = '<tr><td colspan="3" class="empty">جاري تحميل السجلات...</td></tr>';
+        try {
+          const q = query(colRef, orderBy("createdAt", "desc"));
+          const snapshot = await getDocs(q);
+          if (snapshot.empty) {
+            recordsBody.innerHTML = '<tr><td colspan="3" class="empty">لا توجد سجلات محفوظة حالياً.</td></tr>';
+          } else {
+            recordsBody.innerHTML = snapshot.docs.map((doc) => {
+              const d = doc.data();
+              const time = d.createdAt?.toDate ? d.createdAt.toDate().toLocaleString("ar-EG") : "الآن";
+              return `<tr>
+                <td>${escapeHtml(d.name)}</td>
+                <td>${escapeHtml(d.code)}</td>
+                <td>${escapeHtml(time)}</td>
+              </tr>`;
+            }).join("");
+          }
+          setStatus(`متصل بقاعدة بيانات Firebase Firestore بنجاح (عدد السجلات: ${snapshot.size})`, "ok");
+        } catch (err) {
+          setStatus("خطأ في قراءة البيانات من Firestore: " + err.message, "err");
+          recordsBody.innerHTML = '<tr><td colspan="3" class="empty">تعذر تحميل السجلات.</td></tr>';
+        }
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = nameInput.value.trim();
+        const code = codeInput.value.trim();
+        if (!name || !code) return;
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "جاري الحفظ...";
+        try {
+          await addDoc(colRef, {
+            name,
+            code,
+            createdAt: serverTimestamp()
+          });
+          setStatus("تمت إضافة السجل بنجاح! حدّث الصفحة (Refresh) للتأكد من بقائه.", "ok");
+          await loadRecords();
+        } catch (err) {
+          setStatus("خطأ أثناء الحفظ في Firestore: " + err.message, "err");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "حفظ في قاعدة بيانات Firebase";
+        }
+      });
+
+      refreshBtn.addEventListener("click", loadRecords);
+      loadRecords();
+    }
+  </script>
+</body>
+</html>
